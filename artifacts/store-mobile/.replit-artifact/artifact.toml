@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/store-mobile/"
+title = "نظام المخازن - موبايل"
+version = "1.0.0"
+id = "artifacts/store-mobile"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/store-mobile/" ]
+localPort = 25848
+
+[services.development]
+run = "pnpm --filter @workspace/store-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/store-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/store-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "25848"
+BASE_PATH = "/store-mobile/"
