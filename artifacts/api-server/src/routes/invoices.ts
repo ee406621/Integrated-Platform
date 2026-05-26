@@ -9,6 +9,8 @@ import {
   DeleteInvoiceParams,
   ListInvoicesQueryParams,
 } from "@workspace/api-zod";
+import { requirePerm } from "../lib/auth.js";
+import { logActivity } from "../lib/log-activity.js";
 
 const router: IRouter = Router();
 
@@ -53,7 +55,7 @@ async function getInvoiceWithItems(id: number) {
   return { ...invoice, items };
 }
 
-router.get("/invoices", async (req, res): Promise<void> => {
+router.get("/invoices", requirePerm("viewInvoices"), async (req, res): Promise<void> => {
   const qp = ListInvoicesQueryParams.safeParse(req.query);
   const { type, customerId, status } = qp.success ? qp.data : {};
 
@@ -114,16 +116,23 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
 
   const { items, type, customerId, supplierId, discount = 0, tax = 0, notes } = parsed.data;
+  const user = req.user!;
+
+  if (type === "sale" && !user.isAdmin && !user.permissions.createSales) {
+    res.status(403).json({ error: "ليس لديك صلاحية إنشاء فواتير مبيعات" });
+    return;
+  }
+  if (type === "return" && !user.isAdmin && !user.permissions.createReturns) {
+    res.status(403).json({ error: "ليس لديك صلاحية إنشاء فواتير مرتجعات" });
+    return;
+  }
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const total = subtotal - discount + tax;
-
   const invoiceNumber = `INV-${Date.now()}`;
 
   const [invoice] = await db.insert(invoicesTable).values({
-    invoiceNumber,
-    type,
-    status: "pending",
+    invoiceNumber, type, status: "pending",
     customerId: customerId ?? null,
     supplierId: supplierId ?? null,
     subtotal: String(subtotal),
@@ -151,35 +160,27 @@ router.post("/invoices", async (req, res): Promise<void> => {
     }
   }
 
+  const typeLabel = type === "sale" ? "مبيعات" : type === "return" ? "مرتجع" : "شراء";
+  await logActivity(user, "CREATE", "invoice", invoice.id,
+    `أنشأ فاتورة ${typeLabel} رقم ${invoiceNumber} | الإجمالي: ${total.toFixed(2)}`);
+
   const full = await getInvoiceWithItems(invoice.id);
   res.status(201).json(full);
 });
 
-router.get("/invoices/:id", async (req, res): Promise<void> => {
+router.get("/invoices/:id", requirePerm("viewInvoices"), async (req, res): Promise<void> => {
   const params = GetInvoiceParams.safeParse(req.params);
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const invoice = await getInvoiceWithItems(params.data.id);
-  if (!invoice) {
-    res.status(404).json({ error: "Invoice not found" });
-    return;
-  }
+  if (!invoice) { res.status(404).json({ error: "الفاتورة غير موجودة" }); return; }
   res.json(invoice);
 });
 
-router.patch("/invoices/:id", async (req, res): Promise<void> => {
+router.patch("/invoices/:id", requirePerm("viewInvoices"), async (req, res): Promise<void> => {
   const params = UpdateInvoiceParams.safeParse(req.params);
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateInvoiceBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
   const updateData: Record<string, unknown> = {};
   if (parsed.data.status) updateData.status = parsed.data.status;
@@ -188,9 +189,10 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
   if (parsed.data.tax !== undefined) updateData.tax = String(parsed.data.tax);
 
   const [updated] = await db.update(invoicesTable).set(updateData).where(eq(invoicesTable.id, params.data.id)).returning();
-  if (!updated) {
-    res.status(404).json({ error: "Invoice not found" });
-    return;
+  if (!updated) { res.status(404).json({ error: "الفاتورة غير موجودة" }); return; }
+
+  if (req.user) {
+    await logActivity(req.user, "UPDATE", "invoice", updated.id, `عدّل فاتورة ${updated.invoiceNumber}`);
   }
 
   const full = await getInvoiceWithItems(updated.id);
@@ -199,14 +201,12 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
 
 router.delete("/invoices/:id", async (req, res): Promise<void> => {
   const params = DeleteInvoiceParams.safeParse(req.params);
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
-    return;
-  }
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const [deleted] = await db.delete(invoicesTable).where(eq(invoicesTable.id, params.data.id)).returning();
-  if (!deleted) {
-    res.status(404).json({ error: "Invoice not found" });
-    return;
+  if (!deleted) { res.status(404).json({ error: "الفاتورة غير موجودة" }); return; }
+
+  if (req.user) {
+    await logActivity(req.user, "DELETE", "invoice", deleted.id, `حذف فاتورة ${deleted.invoiceNumber}`);
   }
   res.sendStatus(204);
 });

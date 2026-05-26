@@ -5,10 +5,12 @@ import {
   CreateInventoryTransactionBody,
   ListInventoryTransactionsQueryParams,
 } from "@workspace/api-zod";
+import { requirePerm } from "../lib/auth.js";
+import { logActivity } from "../lib/log-activity.js";
 
 const router: IRouter = Router();
 
-router.get("/inventory", async (req, res): Promise<void> => {
+router.get("/inventory", requirePerm("viewInventory"), async (req, res): Promise<void> => {
   const qp = ListInventoryTransactionsQueryParams.safeParse(req.query);
   const { productId, type } = qp.success ? qp.data : {};
 
@@ -39,22 +41,23 @@ router.get("/inventory", async (req, res): Promise<void> => {
   res.json(transactions);
 });
 
-router.post("/inventory", async (req, res): Promise<void> => {
+router.post("/inventory", requirePerm("manageInventory"), async (req, res): Promise<void> => {
   const parsed = CreateInventoryTransactionBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
 
-  const { productId, type, quantity } = parsed.data;
+  const { productId, type, quantity, notes } = parsed.data;
 
   const [product] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
   if (!product) {
-    res.status(404).json({ error: "Product not found" });
+    res.status(404).json({ error: "المنتج غير موجود" });
     return;
   }
 
-  let newQuantity = product.quantity;
+  const prevQuantity = product.quantity;
+  let newQuantity = prevQuantity;
   if (type === "in") {
     newQuantity += quantity;
   } else if (type === "out") {
@@ -66,6 +69,13 @@ router.post("/inventory", async (req, res): Promise<void> => {
   await db.update(productsTable).set({ quantity: newQuantity }).where(eq(productsTable.id, productId));
 
   const [transaction] = await db.insert(inventoryTransactionsTable).values(parsed.data).returning();
+
+  const typeLabel = type === "in" ? "إضافة" : type === "out" ? "سحب" : "تسوية";
+  const details = `${typeLabel} مخزون | المنتج: ${product.name} | الكمية: ${quantity} | قبل: ${prevQuantity} → بعد: ${newQuantity}${notes ? ` | ملاحظة: ${notes}` : ""}`;
+
+  if (req.user) {
+    await logActivity(req.user, "INVENTORY_ADJUST", "inventory", transaction.id, details);
+  }
 
   const [full] = await db
     .select({

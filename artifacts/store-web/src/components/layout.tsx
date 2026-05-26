@@ -1,63 +1,51 @@
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard,
-  Package,
-  Tags,
-  ArrowRightLeft,
-  FileText,
-  Users,
-  Truck,
-  UserCog,
-  LogOut,
-  ChevronDown,
+  LayoutDashboard, Package, Tags, ArrowRightLeft,
+  FileText, Users, Truck, UserCog, LogOut,
+  ChevronDown, History,
 } from "lucide-react";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarProvider,
-  SidebarTrigger,
-  SidebarFooter,
+  Sidebar, SidebarContent, SidebarHeader, SidebarMenu,
+  SidebarMenuItem, SidebarMenuButton, SidebarProvider,
+  SidebarTrigger, SidebarFooter,
 } from "@/components/ui/sidebar";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { ReactNode } from "react";
-import { useAuth, canAccess } from "@/contexts/auth";
+import { useAuth, type UserPermissions } from "@/contexts/auth";
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "مدير النظام",
-  manager: "مدير",
-  cashier: "كاشير",
-};
-
-const allNavItems = [
-  { name: "لوحة التحكم", href: "/", icon: LayoutDashboard, feature: "dashboard" },
-  { name: "المنتجات", href: "/products", icon: Package, feature: "products" },
-  { name: "الفئات", href: "/categories", icon: Tags, feature: "categories" },
-  { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft, feature: "inventory" },
-  { name: "الفواتير", href: "/invoices", icon: FileText, feature: "invoices" },
-  { name: "العملاء", href: "/customers", icon: Users, feature: "customers" },
-  { name: "الموردون", href: "/suppliers", icon: Truck, feature: "suppliers" },
-  { name: "المستخدمون", href: "/users", icon: UserCog, feature: "users" },
+const allNavItems: {
+  name: string; href: string; icon: any;
+  perm?: keyof UserPermissions; adminOnly?: boolean;
+}[] = [
+  { name: "لوحة التحكم", href: "/", icon: LayoutDashboard, perm: "viewDashboard" },
+  { name: "المنتجات", href: "/products", icon: Package, perm: "viewProducts" },
+  { name: "الفئات", href: "/categories", icon: Tags, perm: "viewProducts" },
+  { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft, perm: "viewInventory" },
+  { name: "الفواتير", href: "/invoices", icon: FileText, perm: "viewInvoices" },
+  { name: "العملاء", href: "/customers", icon: Users, perm: "manageCustomers" },
+  { name: "الموردون", href: "/suppliers", icon: Truck, perm: "manageSuppliers" },
+  { name: "سجل النشاطات", href: "/activity-log", icon: History, perm: "viewReports" },
+  { name: "المستخدمون", href: "/users", icon: UserCog, adminOnly: true },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
 
-  const navItems = allNavItems.filter(
-    (item) => user && canAccess(user.role, item.feature)
-  );
+  const navItems = allNavItems.filter((item) => {
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    if (item.adminOnly) return false;
+    if (item.perm) return can(item.perm);
+    return true;
+  });
+
+  const isActive = (href: string) =>
+    href === "/" ? location === "/" : location.startsWith(href);
 
   return (
     <SidebarProvider>
@@ -70,7 +58,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <SidebarMenu className="gap-1 p-2">
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton asChild isActive={location === item.href}>
+                  <SidebarMenuButton asChild isActive={isActive(item.href)}>
                     <Link href={item.href} className="flex items-center gap-3">
                       <item.icon className="h-5 w-5" />
                       <span className="font-medium">{item.name}</span>
@@ -89,8 +77,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate">{user?.name}</p>
-                    <Badge variant="secondary" className="text-xs mt-0.5">
-                      {user ? ROLE_LABELS[user.role] : ""}
+                    <Badge variant={user?.isAdmin ? "default" : "secondary"} className="text-xs mt-0.5">
+                      {user?.isAdmin ? "مدير النظام" : (user?.role || "مستخدم")}
                     </Badge>
                   </div>
                   <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -99,7 +87,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <DropdownMenuContent side="top" align="start" className="w-52" dir="rtl">
                 <DropdownMenuLabel className="font-normal">
                   <p className="text-sm font-semibold">{user?.name}</p>
-                  <p className="text-xs text-muted-foreground">{user?.username}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{user?.username}</p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
+import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import InvoiceNew from "@/pages/invoice-new";
 import Customers from "@/pages/customers";
 import Suppliers from "@/pages/suppliers";
 import UsersPage from "@/pages/users";
+import ActivityLogPage from "@/pages/activity-log";
 import LoginPage from "@/pages/login";
 import { AuthProvider, useAuth } from "@/contexts/auth";
 
@@ -21,9 +22,7 @@ const queryClient = new QueryClient();
 
 function ProtectedRouter() {
   const { user } = useAuth();
-
   if (!user) return <LoginPage />;
-
   return (
     <AppLayout>
       <Switch>
@@ -37,6 +36,7 @@ function ProtectedRouter() {
         <Route path="/customers" component={Customers} />
         <Route path="/suppliers" component={Suppliers} />
         <Route path="/users" component={UsersPage} />
+        <Route path="/activity-log" component={ActivityLogPage} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>

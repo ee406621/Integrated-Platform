@@ -9,6 +9,7 @@ import inventoryRouter from "./inventory";
 import invoicesRouter from "./invoices";
 import dashboardRouter from "./dashboard";
 import usersRouter from "./users";
+import activityLogsRouter from "./activity-logs";
 import { authenticate } from "../lib/auth.js";
 
 const router: IRouter = Router();
@@ -26,5 +27,6 @@ router.use(inventoryRouter);
 router.use(invoicesRouter);
 router.use(dashboardRouter);
 router.use(usersRouter);
+router.use(activityLogsRouter);
 
 export default router;

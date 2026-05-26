@@ -2,12 +2,29 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 
+export interface UserPermissions {
+  viewDashboard: boolean;
+  viewReports: boolean;
+  viewProducts: boolean;
+  manageProducts: boolean;
+  viewInventory: boolean;
+  manageInventory: boolean;
+  createSales: boolean;
+  createReturns: boolean;
+  viewInvoices: boolean;
+  manageCustomers: boolean;
+  manageSuppliers: boolean;
+  manageUsers: boolean;
+}
+
 export interface AuthUser {
   id: number;
   username: string;
   name: string;
-  role: "admin" | "manager" | "cashier";
+  role: string;
   email: string | null;
+  isAdmin: boolean;
+  permissions: UserPermissions;
 }
 
 interface AuthContextValue {
@@ -16,24 +33,18 @@ interface AuthContextValue {
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
+  can: (perm: keyof UserPermissions) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
 const TOKEN_KEY = "wms_token";
 const USER_KEY = "wms_user";
-
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(() => {
-    try {
-      const stored = localStorage.getItem(USER_KEY);
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
+    try { return JSON.parse(localStorage.getItem(USER_KEY) ?? "null"); } catch { return null; }
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [isLoading, setIsLoading] = useState(false);
@@ -66,6 +77,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    fetch(`${BASE}/api/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}` },
+    }).catch(() => {});
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     setToken(null);
@@ -74,8 +89,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear();
   }, [queryClient]);
 
+  const can = useCallback((perm: keyof UserPermissions): boolean => {
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    return user.permissions[perm] ?? false;
+  }, [user]);
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isLoading, can }}>
       {children}
     </AuthContext.Provider>
   );
@@ -85,18 +106,4 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be inside AuthProvider");
   return ctx;
-}
-
-export function canAccess(role: AuthUser["role"], feature: string): boolean {
-  const rules: Record<string, AuthUser["role"][]> = {
-    dashboard: ["admin", "manager", "cashier"],
-    products: ["admin", "manager", "cashier"],
-    categories: ["admin", "manager"],
-    inventory: ["admin", "manager"],
-    invoices: ["admin", "manager", "cashier"],
-    customers: ["admin", "manager", "cashier"],
-    suppliers: ["admin", "manager"],
-    users: ["admin"],
-  };
-  return rules[feature]?.includes(role) ?? false;
 }

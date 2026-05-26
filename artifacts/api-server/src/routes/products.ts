@@ -9,6 +9,8 @@ import {
   DeleteProductParams,
   ListProductsQueryParams,
 } from "@workspace/api-zod";
+import { requirePerm } from "../lib/auth.js";
+import { logActivity } from "../lib/log-activity.js";
 
 const router: IRouter = Router();
 
@@ -50,7 +52,7 @@ router.get("/products", async (req, res): Promise<void> => {
   res.json(products);
 });
 
-router.post("/products", async (req, res): Promise<void> => {
+router.post("/products", requirePerm("manageProducts"), async (req, res): Promise<void> => {
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -61,6 +63,10 @@ router.post("/products", async (req, res): Promise<void> => {
     price: String(parsed.data.price),
     costPrice: String(parsed.data.costPrice),
   }).returning();
+
+  if (req.user) {
+    await logActivity(req.user, "CREATE", "product", product.id, `أضاف منتج: ${product.name} (${product.sku})`);
+  }
 
   const [full] = await db
     .select(productWithCategory)
@@ -83,13 +89,13 @@ router.get("/products/:id", async (req, res): Promise<void> => {
     .leftJoin(categoriesTable, eq(productsTable.categoryId, categoriesTable.id))
     .where(eq(productsTable.id, params.data.id));
   if (!product) {
-    res.status(404).json({ error: "Product not found" });
+    res.status(404).json({ error: "المنتج غير موجود" });
     return;
   }
   res.json(product);
 });
 
-router.patch("/products/:id", async (req, res): Promise<void> => {
+router.patch("/products/:id", requirePerm("manageProducts"), async (req, res): Promise<void> => {
   const params = UpdateProductParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -107,8 +113,12 @@ router.patch("/products/:id", async (req, res): Promise<void> => {
 
   const [updated] = await db.update(productsTable).set(updateData).where(eq(productsTable.id, params.data.id)).returning();
   if (!updated) {
-    res.status(404).json({ error: "Product not found" });
+    res.status(404).json({ error: "المنتج غير موجود" });
     return;
+  }
+
+  if (req.user) {
+    await logActivity(req.user, "UPDATE", "product", updated.id, `عدّل منتج: ${updated.name}`);
   }
 
   const [full] = await db
@@ -120,7 +130,7 @@ router.patch("/products/:id", async (req, res): Promise<void> => {
   res.json(full);
 });
 
-router.delete("/products/:id", async (req, res): Promise<void> => {
+router.delete("/products/:id", requirePerm("manageProducts"), async (req, res): Promise<void> => {
   const params = DeleteProductParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -128,9 +138,14 @@ router.delete("/products/:id", async (req, res): Promise<void> => {
   }
   const [deleted] = await db.delete(productsTable).where(eq(productsTable.id, params.data.id)).returning();
   if (!deleted) {
-    res.status(404).json({ error: "Product not found" });
+    res.status(404).json({ error: "المنتج غير موجود" });
     return;
   }
+
+  if (req.user) {
+    await logActivity(req.user, "DELETE", "product", deleted.id, `حذف منتج: ${deleted.name}`);
+  }
+
   res.sendStatus(204);
 });
 
