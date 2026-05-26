@@ -15,6 +15,9 @@ import Customers from "@/pages/customers";
 import Suppliers from "@/pages/suppliers";
 import UsersPage from "@/pages/users";
 import ActivityLogPage from "@/pages/activity-log";
+import BranchesPage from "@/pages/branches";
+import StockTransfersPage from "@/pages/stock-transfers";
+import DeliveryOrdersPage from "@/pages/delivery-orders";
 import LoginPage from "@/pages/login";
 import { AuthProvider, useAuth } from "@/contexts/auth";
 
@@ -37,6 +40,9 @@ function ProtectedRouter() {
         <Route path="/suppliers" component={Suppliers} />
         <Route path="/users" component={UsersPage} />
         <Route path="/activity-log" component={ActivityLogPage} />
+        <Route path="/branches" component={BranchesPage} />
+        <Route path="/stock-transfers" component={StockTransfersPage} />
+        <Route path="/delivery-orders" component={DeliveryOrdersPage} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>

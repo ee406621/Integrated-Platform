@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Package, Tags, ArrowRightLeft,
   FileText, Users, Truck, UserCog, LogOut,
-  ChevronDown, History,
+  ChevronDown, History, Warehouse, Bike, Store,
 } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarHeader, SidebarMenu,
@@ -17,32 +17,63 @@ import { Badge } from "@/components/ui/badge";
 import { ReactNode } from "react";
 import { useAuth, type UserPermissions } from "@/contexts/auth";
 
-const allNavItems: {
+type NavGroup = { group: string; items: NavItem[] };
+type NavItem = {
   name: string; href: string; icon: any;
   perm?: keyof UserPermissions; adminOnly?: boolean;
-}[] = [
-  { name: "لوحة التحكم", href: "/", icon: LayoutDashboard, perm: "viewDashboard" },
-  { name: "المنتجات", href: "/products", icon: Package, perm: "viewProducts" },
-  { name: "الفئات", href: "/categories", icon: Tags, perm: "viewProducts" },
-  { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft, perm: "viewInventory" },
-  { name: "الفواتير", href: "/invoices", icon: FileText, perm: "viewInvoices" },
-  { name: "العملاء", href: "/customers", icon: Users, perm: "manageCustomers" },
-  { name: "الموردون", href: "/suppliers", icon: Truck, perm: "manageSuppliers" },
-  { name: "سجل النشاطات", href: "/activity-log", icon: History, perm: "viewReports" },
-  { name: "المستخدمون", href: "/users", icon: UserCog, adminOnly: true },
+};
+
+const navGroups: NavGroup[] = [
+  {
+    group: "الرئيسية",
+    items: [
+      { name: "لوحة التحكم", href: "/", icon: LayoutDashboard, perm: "viewDashboard" },
+    ],
+  },
+  {
+    group: "المنتجات والمخزون",
+    items: [
+      { name: "المنتجات", href: "/products", icon: Package, perm: "viewProducts" },
+      { name: "الفئات", href: "/categories", icon: Tags, perm: "viewProducts" },
+      { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft, perm: "viewInventory" },
+    ],
+  },
+  {
+    group: "الفروع والنقل",
+    items: [
+      { name: "الفروع والمخازن", href: "/branches", icon: Warehouse, perm: "viewInventory" },
+      { name: "أذونات النقل", href: "/stock-transfers", icon: Store, perm: "viewInventory" },
+    ],
+  },
+  {
+    group: "المبيعات",
+    items: [
+      { name: "الفواتير", href: "/invoices", icon: FileText, perm: "viewInvoices" },
+      { name: "طلبات الدليفري", href: "/delivery-orders", icon: Bike, perm: "createSales" },
+      { name: "العملاء", href: "/customers", icon: Users, perm: "manageCustomers" },
+      { name: "الموردون", href: "/suppliers", icon: Truck, perm: "manageSuppliers" },
+    ],
+  },
+  {
+    group: "الإدارة",
+    items: [
+      { name: "سجل النشاطات", href: "/activity-log", icon: History, perm: "viewReports" },
+      { name: "المستخدمون", href: "/users", icon: UserCog, adminOnly: true },
+    ],
+  },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const { user, logout, can } = useAuth();
 
-  const navItems = allNavItems.filter((item) => {
+  const filterItem = (item: NavItem) => {
     if (!user) return false;
     if (user.isAdmin) return true;
     if (item.adminOnly) return false;
     if (item.perm) return can(item.perm);
     return true;
-  });
+  };
 
   const isActive = (href: string) =>
     href === "/" ? location === "/" : location.startsWith(href);
@@ -54,19 +85,32 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <SidebarHeader className="p-4 border-b">
             <h1 className="text-xl font-bold text-primary">نظام إدارة المخازن</h1>
           </SidebarHeader>
-          <SidebarContent>
-            <SidebarMenu className="gap-1 p-2">
-              {navItems.map((item) => (
-                <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton asChild isActive={isActive(item.href)}>
-                    <Link href={item.href} className="flex items-center gap-3">
-                      <item.icon className="h-5 w-5" />
-                      <span className="font-medium">{item.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
+          <SidebarContent className="overflow-y-auto">
+            <div className="p-2 space-y-3">
+              {navGroups.map((group) => {
+                const visible = group.items.filter(filterItem);
+                if (visible.length === 0) return null;
+                return (
+                  <div key={group.group}>
+                    <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-2 mb-1">
+                      {group.group}
+                    </p>
+                    <SidebarMenu className="gap-0.5">
+                      {visible.map((item) => (
+                        <SidebarMenuItem key={item.href}>
+                          <SidebarMenuButton asChild isActive={isActive(item.href)}>
+                            <Link href={item.href} className="flex items-center gap-3">
+                              <item.icon className="h-4 w-4" />
+                              <span className="font-medium text-sm">{item.name}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </div>
+                );
+              })}
+            </div>
           </SidebarContent>
           <SidebarFooter className="p-3 border-t">
             <DropdownMenu>
