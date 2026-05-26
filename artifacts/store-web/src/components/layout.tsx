@@ -1,28 +1,63 @@
 import { Link, useLocation } from "wouter";
-import { 
-  LayoutDashboard, 
-  Package, 
-  Tags, 
-  ArrowRightLeft, 
-  FileText, 
-  Users, 
-  Truck
+import {
+  LayoutDashboard,
+  Package,
+  Tags,
+  ArrowRightLeft,
+  FileText,
+  Users,
+  Truck,
+  UserCog,
+  LogOut,
+  ChevronDown,
 } from "lucide-react";
-import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+  SidebarProvider,
+  SidebarTrigger,
+  SidebarFooter,
+} from "@/components/ui/sidebar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
 import { ReactNode } from "react";
+import { useAuth, canAccess } from "@/contexts/auth";
 
-const navigation = [
-  { name: "لوحة التحكم", href: "/", icon: LayoutDashboard },
-  { name: "المنتجات", href: "/products", icon: Package },
-  { name: "الفئات", href: "/categories", icon: Tags },
-  { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft },
-  { name: "الفواتير", href: "/invoices", icon: FileText },
-  { name: "العملاء", href: "/customers", icon: Users },
-  { name: "الموردون", href: "/suppliers", icon: Truck },
+const ROLE_LABELS: Record<string, string> = {
+  admin: "مدير النظام",
+  manager: "مدير",
+  cashier: "كاشير",
+};
+
+const allNavItems = [
+  { name: "لوحة التحكم", href: "/", icon: LayoutDashboard, feature: "dashboard" },
+  { name: "المنتجات", href: "/products", icon: Package, feature: "products" },
+  { name: "الفئات", href: "/categories", icon: Tags, feature: "categories" },
+  { name: "حركة المخزون", href: "/inventory", icon: ArrowRightLeft, feature: "inventory" },
+  { name: "الفواتير", href: "/invoices", icon: FileText, feature: "invoices" },
+  { name: "العملاء", href: "/customers", icon: Users, feature: "customers" },
+  { name: "الموردون", href: "/suppliers", icon: Truck, feature: "suppliers" },
+  { name: "المستخدمون", href: "/users", icon: UserCog, feature: "users" },
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const { user, logout } = useAuth();
+
+  const navItems = allNavItems.filter(
+    (item) => user && canAccess(user.role, item.feature)
+  );
 
   return (
     <SidebarProvider>
@@ -32,8 +67,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <h1 className="text-xl font-bold text-primary">نظام إدارة المخازن</h1>
           </SidebarHeader>
           <SidebarContent>
-            <SidebarMenu className="gap-2 p-2">
-              {navigation.map((item) => (
+            <SidebarMenu className="gap-1 p-2">
+              {navItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton asChild isActive={location === item.href}>
                     <Link href={item.href} className="flex items-center gap-3">
@@ -45,10 +80,47 @@ export function AppLayout({ children }: { children: ReactNode }) {
               ))}
             </SidebarMenu>
           </SidebarContent>
+          <SidebarFooter className="p-3 border-t">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="flex w-full items-center gap-3 rounded-lg p-2 hover:bg-muted transition-colors text-right">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold shrink-0">
+                    {user?.name.charAt(0)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold truncate">{user?.name}</p>
+                    <Badge variant="secondary" className="text-xs mt-0.5">
+                      {user ? ROLE_LABELS[user.role] : ""}
+                    </Badge>
+                  </div>
+                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="w-52" dir="rtl">
+                <DropdownMenuLabel className="font-normal">
+                  <p className="text-sm font-semibold">{user?.name}</p>
+                  <p className="text-xs text-muted-foreground">{user?.username}</p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive cursor-pointer"
+                  onClick={logout}
+                >
+                  <LogOut className="ml-2 h-4 w-4" />
+                  تسجيل الخروج
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarFooter>
         </Sidebar>
+
         <main className="flex-1 flex flex-col min-w-0">
-          <header className="h-16 border-b flex items-center px-6 bg-card shrink-0">
+          <header className="h-16 border-b flex items-center px-6 bg-card shrink-0 gap-4">
             <SidebarTrigger className="ml-4" />
+            <div className="flex-1" />
+            <span className="text-sm text-muted-foreground hidden sm:block">
+              مرحباً، <span className="font-semibold text-foreground">{user?.name}</span>
+            </span>
           </header>
           <div className="flex-1 overflow-auto p-6">
             {children}
